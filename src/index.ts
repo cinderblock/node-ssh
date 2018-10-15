@@ -2,6 +2,8 @@
 
 import Path from 'path'
 import EventEmitter from 'events'
+import Readable from 'readable-stream'
+import Writeable from 'readable-stream'
 import SSH2 from 'ssh2'
 import pMap from 'p-map'
 import invariant from 'assert'
@@ -170,7 +172,10 @@ class SSH {
           if (typeof options.stdin === 'string' && options.stdin) {
             stream.write(options.stdin)
             stream.end()
-          } else if (options.stdin instanceof EventEmitter) {
+          } else if (
+            options.stdin instanceof EventEmitter &&
+            !(options.stdin instanceof Readable || options.stdin instanceof Writeable)
+          ) {
             const events = options.stdin
             events.on('data', function(chunk) {
               stream.write(chunk)
@@ -192,6 +197,13 @@ class SSH {
                 else stream.once('continue', cb)
               }
             })
+          } else {
+            if (options.stdin instanceof Readable) {
+              options.stdin.pipe(stream)
+            }
+            if (options.stdin instanceof Writeable) {
+              stream.pipe(options.stdin)
+            }
           }
           stream.on('close', function(code, signal) {
             resolve({ code, signal, stdout: output.stdout.join('').trim(), stderr: output.stderr.join('').trim() })
